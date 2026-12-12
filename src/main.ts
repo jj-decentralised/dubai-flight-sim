@@ -13,18 +13,31 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicD
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.08;
+renderer.toneMappingExposure = 1.12;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.5, 95000);
 
-// Lighting & Atmospheric Sky
-const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0xc2a878, 0.85);
+// Lighting & Real-Time Directional Sun Shadows
+const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0xcab693, 0.92);
 scene.add(hemiLight);
 
-const sunLight = new THREE.DirectionalLight(0xfff5e0, 2.2);
-sunLight.position.set(14000, 18000, 12000);
+const sunLight = new THREE.DirectionalLight(0xfff5e0, 2.4);
+sunLight.position.set(1400, 2200, 1100);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(2048, 2048);
+sunLight.shadow.camera.near = 100;
+sunLight.shadow.camera.far = 7000;
+const shSize = 2000;
+sunLight.shadow.camera.left = -shSize;
+sunLight.shadow.camera.right = shSize;
+sunLight.shadow.camera.top = shSize;
+sunLight.shadow.camera.bottom = -shSize;
+sunLight.shadow.bias = -0.0005;
 scene.add(sunLight);
+scene.add(sunLight.target);
 
 // World: Real-World 1:1 Streaming Satellite Dubai Terrain + Exact GPS 3D Landmarks
 const terrain = new SatelliteTerrain();
@@ -145,36 +158,33 @@ function applyTimeOfDay(t: TimeOfDay) {
   currentTime = t;
   const btn = document.getElementById('btn-time')!;
   if (t === 'day') {
-    paintSkyDome('#1a5fb4', '#6ea8dc', '#e5dec9', '#cbb894');
-    scene.fog = new THREE.FogExp2(0xdad2be, 0.000022);
+    paintSkyDome('#1f63b8', '#7bb3e3', '#e8e0cc', '#d4c39e');
+    scene.fog = new THREE.FogExp2(0xe6dec9, 0.000052);
     sunLight.color.setHex(0xfff6e5);
-    sunLight.intensity = 2.3;
-    sunLight.position.set(16000, 19000, 11000);
+    sunLight.intensity = 2.45;
     hemiLight.color.setHex(0xdbeafe);
-    hemiLight.groundColor.setHex(0xc2a878);
-    hemiLight.intensity = 0.88;
+    hemiLight.groundColor.setHex(0xcab693);
+    hemiLight.intensity = 0.92;
     landmarks.setNightMode(false);
     btn.textContent = '☀️ DAY';
   } else if (t === 'sunset') {
     paintSkyDome('#1e2952', '#a8556a', '#f59e6c', '#5c3c28');
-    scene.fog = new THREE.FogExp2(0xe29568, 0.000030);
+    scene.fog = new THREE.FogExp2(0xec9b6b, 0.000056);
     sunLight.color.setHex(0xff944d);
-    sunLight.intensity = 2.2;
-    sunLight.position.set(-22000, 4200, 9000);
+    sunLight.intensity = 2.3;
     hemiLight.color.setHex(0xffb085);
     hemiLight.groundColor.setHex(0x5c3c28);
-    hemiLight.intensity = 0.72;
+    hemiLight.intensity = 0.78;
     landmarks.setNightMode(true);
     btn.textContent = '🌅 SUNSET';
   } else {
     paintSkyDome('#030712', '#0b1529', '#1e293b', '#070b12');
-    scene.fog = new THREE.FogExp2(0x0b1526, 0.000026);
+    scene.fog = new THREE.FogExp2(0x0b1526, 0.000046);
     sunLight.color.setHex(0x6b8cc7);
-    sunLight.intensity = 0.45;
-    sunLight.position.set(-10000, 15000, -10000);
+    sunLight.intensity = 0.5;
     hemiLight.color.setHex(0x1e3a5f);
     hemiLight.groundColor.setHex(0x111827);
-    hemiLight.intensity = 0.42;
+    hemiLight.intensity = 0.48;
     landmarks.setNightMode(true);
     btn.textContent = '🌙 NIGHT';
   }
@@ -322,8 +332,11 @@ function animate(now: number) {
   physics.update(dt, ctrl);
   terrain.update(physics.position.x, physics.position.z, physics.position.y);
 
-  // Sync 3D Aircraft Model + Twin Afterburners + Wingtip Vapor Trails
+  // Sync 3D Aircraft Model + Directional Shadow Frustum + Twin Afterburners + Wingtip Vapor Trails
   skyDome.position.copy(physics.position);
+  sunLight.target.position.set(physics.position.x, 0, physics.position.z);
+  const sunOff = currentTime === 'sunset' ? [-2400, 900, 1100] : [1400, 2200, 1100];
+  sunLight.position.set(physics.position.x + sunOff[0], sunOff[1], physics.position.z + sunOff[2]);
   if (aircraftModel) {
     aircraftModel.root.position.copy(physics.position);
     aircraftModel.root.quaternion.copy(physics.quaternion);

@@ -166,6 +166,8 @@ export class DubaiWorldLandmarks {
     // Central hexagonal structural spine tapering gracefully up to 625m
     const core = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 20, 625, 6), bkGlass);
     core.position.y = 312.5;
+    core.castShadow = true;
+    core.receiveShadow = true;
     root.add(core);
 
     // Tightly-clustered 3-wing Y-plan (wings hug the core seamlessly so it reads as ONE iconic tapering needle!)
@@ -182,6 +184,8 @@ export class DubaiWorldLandmarks {
 
         const seg = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.9, r, h, 14), bkGlass);
         seg.position.set(Math.cos(ang) * dist, h / 2, Math.sin(ang) * dist);
+        seg.castShadow = true;
+        seg.receiveShadow = true;
         root.add(seg);
 
         // Polished silver terrace cap ring at every setback
@@ -488,13 +492,23 @@ export class DubaiWorldLandmarks {
         }
       }
 
-      // Merge each bucket into ONE ultra-fast GPU BufferGeometry!
+      // Realistic sunlit architectural concrete/gravel roof material (Eliminates stretched window roofs!)
+      const roofMat = new THREE.MeshStandardMaterial({
+        color: 0xd6d0c4,
+        roughness: 0.88,
+        metalness: 0.04,
+        envMapIntensity: 0.55,
+      });
+
+      // Merge each bucket preserving [roofMat, wallMat] material groups so roofs are crisp concrete & walls are reflective glass!
       buckets.forEach((geos, idx) => {
         if (geos.length === 0) return;
         const merged = mergeGeometries(geos, false);
         geos.forEach((g) => g.dispose());
         if (merged) {
-          const mesh = new THREE.Mesh(merged, mats[idx]);
+          const mesh = new THREE.Mesh(merged, [roofMat, mats[idx]]);
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
           this.group.add(mesh);
         }
       });
