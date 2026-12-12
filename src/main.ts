@@ -44,6 +44,11 @@ const skyMat = new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, 
 const skyDome = new THREE.Mesh(new THREE.SphereGeometry(85000, 32, 24), skyMat);
 scene.add(skyDome);
 
+// Real-time PMREMGenerator Environment Map so glass skyscrapers & titanium F-22 reflect the real Arabian sky & sun!
+const pmremGen = new THREE.PMREMGenerator(renderer);
+pmremGen.compileEquirectangularShader();
+let envRT: THREE.WebGLRenderTarget | null = null;
+
 function paintSkyDome(zenith: string, mid: string, horizon: string, ground: string) {
   const g = skyCtx.createLinearGradient(0, 0, 0, 256);
   g.addColorStop(0.0, zenith);
@@ -54,6 +59,25 @@ function paintSkyDome(zenith: string, mid: string, horizon: string, ground: stri
   skyCtx.fillStyle = g;
   skyCtx.fillRect(0, 0, 16, 256);
   skyTex.needsUpdate = true;
+
+  // Rebuild PBR reflection cubemap from the sky dome texture!
+  const envScene = new THREE.Scene();
+  const envSphere = new THREE.Mesh(
+    new THREE.SphereGeometry(50, 24, 16),
+    new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide }),
+  );
+  envScene.add(envSphere);
+  // Bright Arabian sun glare disc inside the reflection environment
+  const sunDisc = new THREE.Mesh(
+    new THREE.SphereGeometry(6, 12, 12),
+    new THREE.MeshBasicMaterial({ color: 0xfff8e7 }),
+  );
+  sunDisc.position.set(22, 26, 15);
+  envScene.add(sunDisc);
+
+  if (envRT) envRT.dispose();
+  envRT = pmremGen.fromScene(envScene, 0.04);
+  scene.environment = envRT.texture;
 }
 
 // Dynamic Wingtip Vapor Trails (2 crisp ribbon lines trailing behind the fighter's wingtips!)
@@ -316,6 +340,23 @@ function animate(now: number) {
     }
     const strobeOn = Math.sin(elapsed * 8) > 0.85;
     for (const st of aircraftModel.strobes) st.visible = strobeOn;
+
+    // Transonic Mach-1 vapor condensation cone
+    if (aircraftModel.sonicCone) {
+      const transonic = physics.mach > 0.9 && physics.mach < 1.12;
+      aircraftModel.sonicCone.visible = transonic;
+      if (transonic) {
+        const pulse = 0.92 + Math.sin(elapsed * 30) * 0.08;
+        aircraftModel.sonicCone.scale.set(pulse, pulse, 1);
+      }
+    }
+
+    // Dynamic FOV kick at high speed / afterburner
+    const targetFov = 58 + Math.min(14, (physics.airspeedKt / 750) * 14);
+    if (Math.abs(camera.fov - targetFov) > 0.1) {
+      camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 4);
+      camera.updateProjectionMatrix();
+    }
 
     // Wingtip vapor ribbons during high-speed flight & banking turns
     const [lt, rt] = physics.spec.wingtipOffsets;

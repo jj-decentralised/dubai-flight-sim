@@ -132,6 +132,68 @@ export interface BuiltAircraft {
   propeller?: THREE.Object3D;
   afterburners: THREE.Group[];
   strobes: THREE.Mesh[];
+  sonicCone?: THREE.Mesh;
+}
+
+// High-Resolution Procedural Aerospace Titanium Panel-Line, Have-Glass Camo & Rivet Texture
+function makeStealthPanelTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#7e8b99';
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Subtle Have-Glass V two-tone stealth camouflage patches
+  ctx.fillStyle = '#637180';
+  ctx.beginPath();
+  ctx.moveTo(0, 80);
+  ctx.lineTo(220, 40);
+  ctx.lineTo(310, 210);
+  ctx.lineTo(120, 290);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(290, 260);
+  ctx.lineTo(512, 220);
+  ctx.lineTo(512, 460);
+  ctx.lineTo(240, 420);
+  ctx.closePath();
+  ctx.fill();
+
+  // Crisp aerospace panel seams & sawtooth stealth access hatches
+  ctx.strokeStyle = 'rgba(22, 30, 40, 0.55)';
+  ctx.lineWidth = 1.5;
+  for (let y = 32; y < 512; y += 64) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(512, y);
+    ctx.stroke();
+  }
+  for (let x = 32; x < 512; x += 64) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, 512);
+    ctx.stroke();
+  }
+  // Subtle metallic highlight edges next to panel seams
+  ctx.strokeStyle = 'rgba(220, 232, 245, 0.25)';
+  ctx.lineWidth = 1;
+  for (let y = 34; y < 512; y += 64) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(512, y);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(0.18, 0.18);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
 }
 
 function makeAfterburnerPlume(scale = 1): THREE.Group {
@@ -203,14 +265,33 @@ export function buildAircraftMesh(id: AircraftId): BuiltAircraft {
   };
 
   if (id === 'f22') {
-    // True 1:1 Scale F-22A Raptor Stealth Fighter (13.56m wingspan, 18.92m length, nose along -Z)
-    const stealthLight = new THREE.MeshStandardMaterial({ color: 0x7a8899, metalness: 0.68, roughness: 0.32 });
-    const stealthDark = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.72, roughness: 0.28 });
-    const nozzleMat = new THREE.MeshStandardMaterial({ color: 0x1e242c, metalness: 0.9, roughness: 0.25 });
+    // True 1:1 Scale F-22A Raptor Stealth Fighter with Aerospace Titanium Panel-Line PBR Material
+    const panelTex = makeStealthPanelTexture();
+    const stealthLight = new THREE.MeshStandardMaterial({
+      map: panelTex,
+      color: 0xa2b0bf,
+      metalness: 0.78,
+      roughness: 0.26,
+      envMapIntensity: 1.9,
+    });
+    const stealthDark = new THREE.MeshStandardMaterial({
+      map: panelTex,
+      color: 0x627080,
+      metalness: 0.82,
+      roughness: 0.22,
+      envMapIntensity: 1.9,
+    });
+    const nozzleMat = new THREE.MeshStandardMaterial({
+      color: 0x262e3a,
+      metalness: 0.94,
+      roughness: 0.2,
+      envMapIntensity: 1.8,
+    });
     const goldCanopy = new THREE.MeshStandardMaterial({
-      color: 0xb47b2b,
-      metalness: 0.95,
-      roughness: 0.08,
+      color: 0xd49635,
+      metalness: 0.96,
+      roughness: 0.06,
+      envMapIntensity: 2.2,
       transparent: true,
       opacity: 0.88,
     });
@@ -520,5 +601,23 @@ export function buildAircraftMesh(id: AircraftId): BuiltAircraft {
     addNavLights(5.5, 1.0, -0.5, 0.16);
   }
 
-  return { root, gearGroup, propeller, afterburners, strobes };
+  // Transonic Mach-1 Condensation Vapor Cone around Fighter Jets!
+  let sonicCone: THREE.Mesh | undefined;
+  if (id === 'f22' || id === 'f16') {
+    const scGeo = new THREE.ConeGeometry(7.2, 6.5, 28, 1, true);
+    scGeo.rotateX(-Math.PI / 2);
+    const scMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.26,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    sonicCone = new THREE.Mesh(scGeo, scMat);
+    sonicCone.position.set(0, 0.2, 1.5);
+    sonicCone.visible = false;
+    root.add(sonicCone);
+  }
+
+  return { root, gearGroup, propeller, afterburners, strobes, sonicCone };
 }

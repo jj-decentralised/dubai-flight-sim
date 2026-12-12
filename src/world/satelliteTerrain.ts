@@ -39,9 +39,8 @@ export class SatelliteTerrain {
     const { lat, lon } = worldToLatLon(aircraftX, aircraftZ);
 
     const c12 = latLonToTile(lat, lon, 12);
-    const c15 = latLonToTile(lat, lon, 15);
-    const hiZoom = altMeters > 2600 ? 14 : 15;
-    const cHi = altMeters > 2600 ? latLonToTile(lat, lon, 14) : c15;
+    const hiZoom = altMeters > 2600 ? 14 : altMeters < 650 ? 16 : 15;
+    const cHi = latLonToTile(lat, lon, hiZoom);
 
     const centerKey = `${c12.tx},${c12.ty}|${hiZoom}:${cHi.tx},${cHi.ty}`;
     if (centerKey === this.lastCenterKey) return;
@@ -52,12 +51,20 @@ export class SatelliteTerrain {
     // Tier 1: Wide regional satellite tiles (zoom 12, radius 4 -> ~80km × 80km real Dubai!)
     for (let dy = -4; dy <= 4; dy++) {
       for (let dx = -4; dx <= 4; dx++) {
-        this.ensureTile(12, c12.tx + dx, c12.ty + dy, -1.2, now);
+        this.ensureTile(12, c12.tx + dx, c12.ty + dy, -1.5, now);
       }
     }
 
-    // Tier 2: High-resolution local satellite tiles right underneath the aircraft
-    const hiRad = hiZoom === 15 ? 4 : 3;
+    // Tier 2: Crisp mid-range tiles (zoom 14) so horizon transition is seamless
+    const c14 = latLonToTile(lat, lon, 14);
+    for (let dy = -3; dy <= 3; dy++) {
+      for (let dx = -3; dx <= 3; dx++) {
+        this.ensureTile(14, c14.tx + dx, c14.ty + dy, -0.6, now);
+      }
+    }
+
+    // Tier 3: Ultra-sharp local ground tiles (zoom 15/16) right underneath the fighter jet!
+    const hiRad = hiZoom === 16 ? 3 : 4;
     for (let dy = -hiRad; dy <= hiRad; dy++) {
       for (let dx = -hiRad; dx <= hiRad; dx++) {
         this.ensureTile(hiZoom, cHi.tx + dx, cHi.ty + dy, 0.0, now);
