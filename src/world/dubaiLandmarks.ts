@@ -456,6 +456,7 @@ export class DubaiWorldLandmarks {
       const motfPos = latLonToWorld(25.2192, 55.2819);
 
       const buckets: THREE.BufferGeometry[][] = [[], [], []];
+      const roofGeos: THREE.BufferGeometry[] = [];
 
       for (let i = 0; i < list.length; i++) {
         const b = list[i];
@@ -484,6 +485,12 @@ export class DubaiWorldLandmarks {
           const mIdx = b.h > 130 ? (i % 2 === 0 ? 0 : 2) : i % 3;
           buckets[mIdx].push(geo);
 
+          // Dedicated sunlit concrete rooftop cap (cleanly eliminates stretched window roofs!)
+          const rGeo = new THREE.ShapeGeometry(shape).toNonIndexed();
+          rGeo.rotateX(-Math.PI / 2);
+          rGeo.translate(0, b.h + 0.2, 0);
+          roofGeos.push(rGeo);
+
           if (b.h > 300) {
             this.addBeacon(cx, b.h + 3, cz, 2.2);
           }
@@ -492,26 +499,37 @@ export class DubaiWorldLandmarks {
         }
       }
 
-      // Realistic sunlit architectural concrete/gravel roof material (Eliminates stretched window roofs!)
+      // Realistic sunlit architectural concrete/gravel roof material
       const roofMat = new THREE.MeshStandardMaterial({
-        color: 0xd6d0c4,
+        color: 0xd8d2c5,
         roughness: 0.88,
         metalness: 0.04,
         envMapIntensity: 0.55,
       });
 
-      // Merge each bucket preserving [roofMat, wallMat] material groups so roofs are crisp concrete & walls are reflective glass!
+      // Merge each wall bucket into ONE fast single-material GPU mesh
       buckets.forEach((geos, idx) => {
         if (geos.length === 0) return;
         const merged = mergeGeometries(geos, false);
         geos.forEach((g) => g.dispose());
         if (merged) {
-          const mesh = new THREE.Mesh(merged, [roofMat, mats[idx]]);
+          const mesh = new THREE.Mesh(merged, mats[idx]);
           mesh.castShadow = true;
           mesh.receiveShadow = true;
           this.group.add(mesh);
         }
       });
+
+      // Merge all 1,514 concrete roofs into ONE fast GPU mesh
+      if (roofGeos.length > 0) {
+        const mergedRoofs = mergeGeometries(roofGeos, false);
+        roofGeos.forEach((g) => g.dispose());
+        if (mergedRoofs) {
+          const rMesh = new THREE.Mesh(mergedRoofs, roofMat);
+          rMesh.receiveShadow = true;
+          this.group.add(rMesh);
+        }
+      }
     } catch {
       // Silent fallback
     }
