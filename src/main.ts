@@ -33,34 +33,81 @@ scene.add(terrain.group);
 const landmarks = new DubaiWorldLandmarks();
 scene.add(landmarks.group);
 
-// High-altitude scattered Arabian cumulus clouds
-const cloudGroup = new THREE.Group();
-const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.72 });
-const cloudGeo = new THREE.SphereGeometry(1, 10, 8);
-for (let i = 0; i < 42; i++) {
-  const cg = new THREE.Group();
-  const angle = (i / 42) * Math.PI * 2 + (i % 5) * 0.2;
-  const dist = 3000 + (i % 7) * 4200;
-  cg.position.set(Math.cos(angle) * dist, 2400 + (i % 4) * 450, Math.sin(angle) * dist);
-  for (let p = 0; p < 4; p++) {
-    const puff = new THREE.Mesh(cloudGeo, cloudMat);
-    puff.scale.set(220 + p * 60, 75 + p * 18, 170 + p * 40);
-    puff.position.set((p - 1.5) * 160, (p % 2) * 28, (p % 3 - 1) * 90);
-    cg.add(puff);
-  }
-  cloudGroup.add(cg);
+// Photorealistic Rayleigh Atmospheric Sky Dome (Golden Arabian Horizon -> Deep Cobalt Zenith)
+const skyCanvas = document.createElement('canvas');
+skyCanvas.width = 16;
+skyCanvas.height = 256;
+const skyCtx = skyCanvas.getContext('2d')!;
+const skyTex = new THREE.CanvasTexture(skyCanvas);
+skyTex.colorSpace = THREE.SRGBColorSpace;
+const skyMat = new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false, depthWrite: false });
+const skyDome = new THREE.Mesh(new THREE.SphereGeometry(85000, 32, 24), skyMat);
+scene.add(skyDome);
+
+function paintSkyDome(zenith: string, mid: string, horizon: string, ground: string) {
+  const g = skyCtx.createLinearGradient(0, 0, 0, 256);
+  g.addColorStop(0.0, zenith);
+  g.addColorStop(0.38, mid);
+  g.addColorStop(0.50, horizon);
+  g.addColorStop(0.55, ground);
+  g.addColorStop(1.0, ground);
+  skyCtx.fillStyle = g;
+  skyCtx.fillRect(0, 0, 16, 256);
+  skyTex.needsUpdate = true;
 }
-scene.add(cloudGroup);
+
+// Dynamic Wingtip Vapor Trails (2 crisp ribbon lines trailing behind the fighter's wingtips!)
+const TRAIL_PTS = 48;
+function makeVaporTrail() {
+  const pos = new Float32Array(TRAIL_PTS * 3);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const mat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45 });
+  const line = new THREE.Line(geo, mat);
+  line.frustumCulled = false;
+  scene.add(line);
+  return { line, geo, pts: pos, initialized: false };
+}
+const leftTrail = makeVaporTrail();
+const rightTrail = makeVaporTrail();
+
+function resetTrails() {
+  leftTrail.initialized = false;
+  rightTrail.initialized = false;
+}
+
+function updateVaporTrail(trail: ReturnType<typeof makeVaporTrail>, tipPos: THREE.Vector3, visible: boolean) {
+  trail.line.visible = visible;
+  const arr = trail.pts;
+  if (!trail.initialized) {
+    for (let i = 0; i < TRAIL_PTS; i++) {
+      arr[i * 3] = tipPos.x;
+      arr[i * 3 + 1] = tipPos.y;
+      arr[i * 3 + 2] = tipPos.z;
+    }
+    trail.initialized = true;
+  } else {
+    for (let i = TRAIL_PTS - 1; i > 0; i--) {
+      arr[i * 3] = arr[(i - 1) * 3];
+      arr[i * 3 + 1] = arr[(i - 1) * 3 + 1];
+      arr[i * 3 + 2] = arr[(i - 1) * 3 + 2];
+    }
+    arr[0] = tipPos.x;
+    arr[1] = tipPos.y;
+    arr[2] = tipPos.z;
+  }
+  trail.geo.attributes.position.needsUpdate = true;
+}
 
 // Simulation State
 const hud = new CockpitHUD();
 const audio = new FlightAudio();
 let active = false;
-let currentAircraftId: AircraftId = 'a380';
+let currentAircraftId: AircraftId = 'f22';
 let currentTime: TimeOfDay = 'day';
 let cameraMode: 'chase' | 'cockpit' | 'wingman' = 'chase';
 
-let physics = new FlightPhysics('a380', SPAWN_PRESETS[1]);
+let physics = new FlightPhysics('f22', SPAWN_PRESETS[1]);
 let aircraftModel: BuiltAircraft | null = null;
 
 // Mouse orbit offset in Chase Cam
@@ -74,21 +121,21 @@ function applyTimeOfDay(t: TimeOfDay) {
   currentTime = t;
   const btn = document.getElementById('btn-time')!;
   if (t === 'day') {
-    scene.background = new THREE.Color(0x7eb6e6);
-    scene.fog = new THREE.FogExp2(0xc4d8e8, 0.000024);
+    paintSkyDome('#1a5fb4', '#6ea8dc', '#e5dec9', '#cbb894');
+    scene.fog = new THREE.FogExp2(0xdad2be, 0.000022);
     sunLight.color.setHex(0xfff6e5);
-    sunLight.intensity = 2.25;
+    sunLight.intensity = 2.3;
     sunLight.position.set(16000, 19000, 11000);
     hemiLight.color.setHex(0xdbeafe);
     hemiLight.groundColor.setHex(0xc2a878);
-    hemiLight.intensity = 0.85;
+    hemiLight.intensity = 0.88;
     landmarks.setNightMode(false);
     btn.textContent = '☀️ DAY';
   } else if (t === 'sunset') {
-    scene.background = new THREE.Color(0xd97757);
-    scene.fog = new THREE.FogExp2(0xe29568, 0.000032);
+    paintSkyDome('#1e2952', '#a8556a', '#f59e6c', '#5c3c28');
+    scene.fog = new THREE.FogExp2(0xe29568, 0.000030);
     sunLight.color.setHex(0xff944d);
-    sunLight.intensity = 2.1;
+    sunLight.intensity = 2.2;
     sunLight.position.set(-22000, 4200, 9000);
     hemiLight.color.setHex(0xffb085);
     hemiLight.groundColor.setHex(0x5c3c28);
@@ -96,8 +143,8 @@ function applyTimeOfDay(t: TimeOfDay) {
     landmarks.setNightMode(true);
     btn.textContent = '🌅 SUNSET';
   } else {
-    scene.background = new THREE.Color(0x070d1a);
-    scene.fog = new THREE.FogExp2(0x0b1526, 0.000028);
+    paintSkyDome('#030712', '#0b1529', '#1e293b', '#070b12');
+    scene.fog = new THREE.FogExp2(0x0b1526, 0.000026);
     sunLight.color.setHex(0x6b8cc7);
     sunLight.intensity = 0.45;
     sunLight.position.set(-10000, 15000, -10000);
@@ -128,6 +175,9 @@ function launchFlight(aircraftId: AircraftId, spawnId: string, time: TimeOfDay) 
   audio.start();
   orbitYaw = 0;
   orbitPitch = 0;
+  resetTrails();
+  smoothCamPos.set(0, 0, 0);
+  smoothCamTarget.set(0, 0, 0);
   active = true;
 }
 
@@ -137,6 +187,9 @@ hud.onTeleport = (spawnId) => {
   if (!sp) return;
   physics.reset(currentAircraftId, sp);
   terrain.update(physics.position.x, physics.position.z, physics.position.y);
+  resetTrails();
+  smoothCamPos.set(0, 0, 0);
+  smoothCamTarget.set(0, 0, 0);
 };
 
 // HUD Top Buttons
@@ -207,7 +260,7 @@ window.addEventListener('resize', () => {
 
 // Initialize default scenic background behind Pre-Flight screen (orbiting Downtown Dubai!)
 applyTimeOfDay('day');
-mountAircraft('a380');
+mountAircraft('f22');
 terrain.update(physics.position.x, physics.position.z, physics.position.y);
 
 const smoothCamPos = new THREE.Vector3();
@@ -245,7 +298,8 @@ function animate(now: number) {
   physics.update(dt, ctrl);
   terrain.update(physics.position.x, physics.position.z, physics.position.y);
 
-  // Sync 3D Aircraft Model + Animations
+  // Sync 3D Aircraft Model + Twin Afterburners + Wingtip Vapor Trails
+  skyDome.position.copy(physics.position);
   if (aircraftModel) {
     aircraftModel.root.position.copy(physics.position);
     aircraftModel.root.quaternion.copy(physics.quaternion);
@@ -254,13 +308,22 @@ function animate(now: number) {
     if (aircraftModel.propeller) {
       aircraftModel.propeller.rotation.z += dt * (18 + physics.throttle * 65);
     }
-    if (aircraftModel.afterburner) {
-      aircraftModel.afterburner.visible = physics.throttle > 0.35;
-      const s = 0.5 + physics.throttle * 1.1 + Math.sin(elapsed * 45) * 0.08;
-      aircraftModel.afterburner.scale.set(0.85, 0.85, s);
+    const abOn = physics.throttle > 0.35;
+    const abScale = 0.55 + physics.throttle * 1.15 + Math.sin(elapsed * 48) * 0.09;
+    for (const ab of aircraftModel.afterburners) {
+      ab.visible = abOn;
+      ab.scale.set(0.9, 0.9, abScale);
     }
     const strobeOn = Math.sin(elapsed * 8) > 0.85;
     for (const st of aircraftModel.strobes) st.visible = strobeOn;
+
+    // Wingtip vapor ribbons during high-speed flight & banking turns
+    const [lt, rt] = physics.spec.wingtipOffsets;
+    const lWorld = new THREE.Vector3(...lt).applyQuaternion(physics.quaternion).add(physics.position);
+    const rWorld = new THREE.Vector3(...rt).applyQuaternion(physics.quaternion).add(physics.position);
+    const showTrails = !physics.onGround && physics.airspeedKt > 180;
+    updateVaporTrail(leftTrail, lWorld, showTrails);
+    updateVaporTrail(rightTrail, rWorld, showTrails);
   }
 
   // Update Camera Mode

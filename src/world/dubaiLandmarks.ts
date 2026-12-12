@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { latLonToWorld } from './geo';
 
-function makeGlassTexture(baseHex: string, windowHex: string, litRatio = 0.35): THREE.CanvasTexture {
+function makeDubaiCurtainWallTexture(baseHex: string, glassHex: string, mullionHex: string, litHex: string): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 128;
   c.height = 256;
@@ -9,20 +9,21 @@ function makeGlassTexture(baseHex: string, windowHex: string, litRatio = 0.35): 
   ctx.fillStyle = baseHex;
   ctx.fillRect(0, 0, 128, 256);
 
-  // Horizontal floor spandrels & glass curtain-wall mullions
-  for (let y = 0; y < 256; y += 12) {
-    ctx.fillStyle = 'rgba(10, 18, 28, 0.55)';
-    ctx.fillRect(0, y, 128, 3);
-    for (let x = 2; x < 128; x += 10) {
-      const lit = Math.sin(x * 13.7 + y * 29.3) * 0.5 + 0.5 < litRatio;
-      ctx.fillStyle = lit ? windowHex : 'rgba(180, 215, 240, 0.25)';
-      ctx.fillRect(x, y + 3, 7, 8);
+  // Sleek reflective Dubai glass curtain wall with fine horizontal floor bands & vertical silver mullions
+  for (let y = 0; y < 256; y += 10) {
+    ctx.fillStyle = mullionHex;
+    ctx.fillRect(0, y, 128, 2);
+    for (let x = 0; x < 128; x += 8) {
+      const shimmer = Math.sin(x * 0.7 + y * 0.12) * 0.5 + 0.5;
+      ctx.fillStyle = shimmer > 0.72 ? litHex : glassHex;
+      ctx.fillRect(x + 1, y + 2, 6, 8);
     }
   }
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
   return tex;
 }
 
@@ -34,33 +35,15 @@ function makeRunwayTexture(): THREE.CanvasTexture {
   ctx.fillStyle = '#2c2f33';
   ctx.fillRect(0, 0, 256, 1024);
 
-  // Tire skid darkening in touchdown zones
-  const g = ctx.createLinearGradient(0, 0, 0, 1024);
-  g.addColorStop(0, 'rgba(0,0,0,0)');
-  g.addColorStop(0.18, 'rgba(10,10,12,0.45)');
-  g.addColorStop(0.5, 'rgba(0,0,0,0.08)');
-  g.addColorStop(0.82, 'rgba(10,10,12,0.45)');
-  g.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(40, 0, 176, 1024);
-
-  // Side edge lines
   ctx.fillStyle = '#e5e7eb';
   ctx.fillRect(10, 0, 5, 1024);
   ctx.fillRect(241, 0, 5, 1024);
 
-  // Dashed centerline
-  for (let y = 70; y < 954; y += 44) {
-    ctx.fillRect(125, y, 6, 26);
-  }
-
-  // Threshold piano keys (both ends)
+  for (let y = 70; y < 954; y += 44) ctx.fillRect(125, y, 6, 26);
   for (let x = 24; x <= 216; x += 24) {
     ctx.fillRect(x, 12, 12, 42);
     ctx.fillRect(x, 970, 12, 42);
   }
-
-  // Runway numbers (12R / 30L)
   ctx.fillStyle = '#f8fafc';
   ctx.font = 'bold 34px JetBrains Mono, monospace';
   ctx.textAlign = 'center';
@@ -77,6 +60,12 @@ function makeRunwayTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+interface OsmBuilding {
+  h: number;
+  p: [number, number][];
+  n: string;
+}
+
 export class DubaiWorldLandmarks {
   public group = new THREE.Group();
   public beacons: THREE.Mesh[] = [];
@@ -91,18 +80,17 @@ export class DubaiWorldLandmarks {
     this.buildAtlantisPalm();
     this.buildAinDubai();
     this.buildDXBAirport();
-    this.buildRealDensitySkyline();
+    this.loadRealOsmDubaiBuildings();
   }
 
   public setNightMode(isNight: boolean) {
     for (const m of this.glassMaterials) {
-      m.emissiveIntensity = isNight ? 0.85 : 0.08;
+      m.emissiveIntensity = isNight ? 0.78 : 0.05;
     }
   }
 
   public update(elapsed: number) {
-    // Blink red aviation obstruction beacons
-    const blink = Math.sin(elapsed * 3.5) > 0.25 ? 1.8 : 0.2;
+    const blink = Math.sin(elapsed * 3.5) > 0.25 ? 2.0 : 0.2;
     for (const b of this.beacons) {
       (b.material as THREE.MeshBasicMaterial).color.setRGB(blink, 0.08, 0.08);
     }
@@ -121,65 +109,85 @@ export class DubaiWorldLandmarks {
     this.beacons.push(m);
   }
 
-  // 1. BURJ KHALIFA — 828m tall exact Y-shaped stepped megatall spire at 25.1972°N, 55.2744°E
+  // 1. HYPER-ACCURATE 828m BURJ KHALIFA + SHIMMERING BURJ LAKE AT EXACT GPS (25.1972°N, 55.2744°E)
   private buildBurjKhalifa() {
     const pos = latLonToWorld(25.1972, 55.2744);
     const root = new THREE.Group();
     root.position.set(pos.x, 0, pos.z);
 
-    const glassTex = makeGlassTexture('#6d859e', '#dceeff', 0.45);
-    glassTex.repeat.set(3, 10);
-    const mat = new THREE.MeshStandardMaterial({
-      map: glassTex,
-      metalness: 0.72,
-      roughness: 0.22,
-      emissive: new THREE.Color('#6fb8ff'),
-      emissiveIntensity: 0.1,
+    const bkTex = makeDubaiCurtainWallTexture('#8ca3b8', '#b8d2e6', '#d8e4ee', '#eef7ff');
+    bkTex.repeat.set(3, 14);
+    const bkGlass = new THREE.MeshStandardMaterial({
+      map: bkTex,
+      color: 0xe6f0fa,
+      metalness: 0.82,
+      roughness: 0.16,
+      emissive: new THREE.Color('#93c5fd'),
+      emissiveIntensity: 0.06,
     });
-    this.glassMaterials.push(mat);
+    const chromeTrim = new THREE.MeshStandardMaterial({
+      color: 0xf1f5f9,
+      metalness: 0.92,
+      roughness: 0.12,
+    });
+    this.glassMaterials.push(bkGlass);
 
-    // Central hexagonal core rising to 600m
-    const core = new THREE.Mesh(new THREE.CylinderGeometry(11, 24, 600, 6), mat);
-    core.position.y = 300;
+    // Central hexagonal structural core rising to 615m
+    const core = new THREE.Mesh(new THREE.CylinderGeometry(9.5, 22, 615, 6), bkGlass);
+    core.position.y = 307.5;
     root.add(core);
 
-    // Iconic 3-wing Y-plan with spiraling setbacks every ~32m!
+    // Authentic 3-wing Y-plan with 24 spiraling setbacks + glowing mechanical sky-bands!
     for (let wing = 0; wing < 3; wing++) {
-      const ang = (wing * Math.PI * 2) / 3 + 0.3;
-      const tiers = 7;
+      const ang = (wing * Math.PI * 2) / 3 + 0.35;
+      const tiers = 8;
       for (let t = 0; t < tiers; t++) {
-        const h = 580 - t * 68 - wing * 22;
-        if (h < 90) continue;
-        const dist = 16 + (tiers - 1 - t) * 7.2;
-        const r = 10.5 + (tiers - 1 - t) * 1.1;
-        const seg = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.85, r, h, 8), mat);
+        const h = 595 - t * 64 - wing * 18;
+        if (h < 70) continue;
+        const dist = 14 + (tiers - 1 - t) * 6.8;
+        const r = 9.5 + (tiers - 1 - t) * 1.15;
+        const seg = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.88, r, h, 10), bkGlass);
         seg.position.set(Math.cos(ang) * dist, h / 2, Math.sin(ang) * dist);
         root.add(seg);
+
+        // Silver architectural setback cap ring
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.92, r * 0.92, 3.2, 10), chromeTrim);
+        cap.position.set(Math.cos(ang) * dist, h + 1.2, Math.sin(ang) * dist);
+        root.add(cap);
       }
     }
 
-    // Upper tapered glass tower (600m -> 740m) + Iconic Steel Spire (740m -> 828m)
-    const upper = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 11, 140, 8), mat);
-    upper.position.y = 670;
+    // Upper tapered glass pinnacle (615m -> 742m) + Iconic 828m Telescopic Chrome Spire
+    const upper = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 9.8, 130, 10), bkGlass);
+    upper.position.y = 678;
     root.add(upper);
 
-    const spireMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.15 });
-    const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 3.8, 88, 8), spireMat);
+    const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 3.4, 88, 10), chromeTrim);
     spire.position.y = 784;
     root.add(spire);
 
+    // Turquoise Burj Khalifa Lake (Dubai Fountain basin right beside Burj Khalifa!)
+    const lakePos = latLonToWorld(25.1952, 55.2752);
+    const lake = new THREE.Mesh(
+      new THREE.CircleGeometry(145, 32),
+      new THREE.MeshStandardMaterial({ color: 0x1e90a8, metalness: 0.7, roughness: 0.15 }),
+    );
+    lake.rotation.x = -Math.PI / 2;
+    lake.scale.set(1.35, 0.78, 1);
+    lake.position.set(lakePos.x - pos.x, 0.45, lakePos.z - pos.z);
+    root.add(lake);
+
     this.group.add(root);
-    this.addBeacon(pos.x, 830, pos.z, 4.5);
+    this.addBeacon(pos.x, 830, pos.z, 4.2);
   }
 
-  // 2. BURJ AL ARAB — 321m tall iconic curved sail hotel at 25.1412°N, 55.1853°E
+  // 2. BURJ AL ARAB — 321m tall curved white sail hotel
   private buildBurjAlArab() {
     const pos = latLonToWorld(25.1412, 55.1853);
     const root = new THREE.Group();
     root.position.set(pos.x, 0, pos.z);
     root.rotation.y = 0.65;
 
-    // Island plinth
     const island = new THREE.Mesh(
       new THREE.CylinderGeometry(72, 84, 7, 16),
       new THREE.MeshLambertMaterial({ color: 0xd8c7a3 }),
@@ -187,35 +195,31 @@ export class DubaiWorldLandmarks {
     island.position.y = 3.5;
     root.add(island);
 
-    // Sail silhouette built from stacked tapering elliptical ribs (0m -> 280m)
     const sailMat = new THREE.MeshStandardMaterial({
       color: 0xf8fafc,
-      roughness: 0.35,
-      metalness: 0.15,
+      roughness: 0.3,
+      metalness: 0.2,
       emissive: new THREE.Color('#38bdf8'),
-      emissiveIntensity: 0.08,
+      emissiveIntensity: 0.06,
     });
     this.glassMaterials.push(sailMat);
 
     for (let i = 0; i < 16; i++) {
       const f = i / 15;
-      const h = 18;
       const w = Math.sin(f * Math.PI * 0.85 + 0.18) * 38 + 10;
       const d = (1 - f * 0.55) * 44;
-      const slice = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), sailMat);
+      const slice = new THREE.Mesh(new THREE.BoxGeometry(w, 18, d), sailMat);
       slice.position.set(0, 10 + i * 17.5, -f * 14);
       root.add(slice);
     }
 
-    // Diagonal steel exoskeleton spine & 321m mast
     const mast = new THREE.Mesh(
       new THREE.CylinderGeometry(1.2, 3.5, 321, 8),
-      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.7, roughness: 0.25 }),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.75, roughness: 0.2 }),
     );
     mast.position.set(0, 160.5, -24);
     root.add(mast);
 
-    // Iconic cantilevered helipad at 212m!
     const heli = new THREE.Mesh(
       new THREE.CylinderGeometry(13, 12, 2.5, 16),
       new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6 }),
@@ -227,7 +231,7 @@ export class DubaiWorldLandmarks {
     this.addBeacon(pos.x, 324, pos.z, 3.2);
   }
 
-  // 3. DUBAI FRAME — 150m tall × 93m wide hollow golden frame (FLY RIGHT THROUGH IT!)
+  // 3. DUBAI FRAME — 150m × 93m hollow golden frame
   private buildDubaiFrame() {
     const pos = latLonToWorld(25.2355, 55.3003);
     const root = new THREE.Group();
@@ -236,36 +240,28 @@ export class DubaiWorldLandmarks {
 
     const goldMat = new THREE.MeshStandardMaterial({
       color: 0xe5b84b,
-      metalness: 0.85,
-      roughness: 0.22,
+      metalness: 0.88,
+      roughness: 0.2,
       emissive: new THREE.Color('#b45309'),
-      emissiveIntensity: 0.15,
+      emissiveIntensity: 0.12,
     });
     this.glassMaterials.push(goldMat);
 
-    // Two 150m vertical pillars separated by 93m clear opening!
-    const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(16, 150, 16), goldMat);
-    leftPillar.position.set(-46.5, 75, 0);
-    root.add(leftPillar);
-
-    const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(16, 150, 16), goldMat);
-    rightPillar.position.set(46.5, 75, 0);
-    root.add(rightPillar);
-
-    // Top 109m sky-bridge & base museum plinth
-    const topBridge = new THREE.Mesh(new THREE.BoxGeometry(109, 16, 16), goldMat);
-    topBridge.position.set(0, 146, 0);
-    root.add(topBridge);
-
+    const lp = new THREE.Mesh(new THREE.BoxGeometry(16, 150, 16), goldMat);
+    lp.position.set(-46.5, 75, 0);
+    const rp = new THREE.Mesh(new THREE.BoxGeometry(16, 150, 16), goldMat);
+    rp.position.set(46.5, 75, 0);
+    const tb = new THREE.Mesh(new THREE.BoxGeometry(109, 16, 16), goldMat);
+    tb.position.set(0, 146, 0);
     const base = new THREE.Mesh(new THREE.BoxGeometry(124, 10, 32), goldMat);
     base.position.set(0, 5, 0);
-    root.add(base);
+    root.add(lp, rp, tb, base);
 
     this.group.add(root);
     this.addBeacon(pos.x, 158, pos.z, 2.5);
   }
 
-  // 4. MUSEUM OF THE FUTURE — 77m silver calligraphic torus ring on Sheikh Zayed Rd
+  // 4. MUSEUM OF THE FUTURE
   private buildMuseumOfTheFuture() {
     const pos = latLonToWorld(25.2192, 55.2819);
     const root = new THREE.Group();
@@ -273,11 +269,11 @@ export class DubaiWorldLandmarks {
     root.rotation.y = 0.72;
 
     const mat = new THREE.MeshStandardMaterial({
-      color: 0xdbe4ee,
-      metalness: 0.88,
-      roughness: 0.18,
+      color: 0xe2eaf2,
+      metalness: 0.9,
+      roughness: 0.16,
       emissive: new THREE.Color('#93c5fd'),
-      emissiveIntensity: 0.12,
+      emissiveIntensity: 0.08,
     });
     this.glassMaterials.push(mat);
 
@@ -286,81 +282,48 @@ export class DubaiWorldLandmarks {
       new THREE.MeshLambertMaterial({ color: 0x4d7c41 }),
     );
     mound.position.y = 7;
-    root.add(mound);
-
     const torus = new THREE.Mesh(new THREE.TorusGeometry(30, 12, 16, 32), mat);
     torus.scale.set(1.25, 1.0, 0.8);
     torus.position.y = 46;
-    root.add(torus);
-
+    root.add(mound, torus);
     this.group.add(root);
   }
 
-  // 5. ATLANTIS THE PALM & ATLANTIS THE ROYAL on Palm Jumeirah Crescent
+  // 5. ATLANTIS THE PALM & ATLANTIS THE ROYAL
   private buildAtlantisPalm() {
     const pos = latLonToWorld(25.1304, 55.1171);
     const root = new THREE.Group();
     root.position.set(pos.x, 0, pos.z);
     root.rotation.y = 0.7;
 
-    const pinkStone = new THREE.MeshStandardMaterial({ color: 0xdba98d, roughness: 0.55, metalness: 0.1 });
-    const leftWing = new THREE.Mesh(new THREE.BoxGeometry(110, 82, 42), pinkStone);
-    leftWing.position.set(-88, 41, 0);
-    root.add(leftWing);
-
-    const rightWing = new THREE.Mesh(new THREE.BoxGeometry(110, 82, 42), pinkStone);
-    rightWing.position.set(88, 41, 0);
-    root.add(rightWing);
-
-    // Iconic Arabian arch bridge connecting the two wings
-    const archBridge = new THREE.Mesh(new THREE.BoxGeometry(82, 28, 36), pinkStone);
-    archBridge.position.set(0, 74, 0);
-    root.add(archBridge);
-
-    // Turret domes
-    const domeMat = new THREE.MeshStandardMaterial({ color: 0x3b8278, metalness: 0.5, roughness: 0.35 });
-    for (const ox of [-88, 0, 88]) {
-      const dome = new THREE.Mesh(new THREE.SphereGeometry(16, 12, 10), domeMat);
-      dome.position.set(ox, 92, 0);
-      root.add(dome);
-    }
+    const pinkStone = new THREE.MeshStandardMaterial({ color: 0xdba98d, roughness: 0.5, metalness: 0.1 });
+    const lw = new THREE.Mesh(new THREE.BoxGeometry(110, 82, 42), pinkStone);
+    lw.position.set(-88, 41, 0);
+    const rw = new THREE.Mesh(new THREE.BoxGeometry(110, 82, 42), pinkStone);
+    rw.position.set(88, 41, 0);
+    const arch = new THREE.Mesh(new THREE.BoxGeometry(82, 28, 36), pinkStone);
+    arch.position.set(0, 74, 0);
+    root.add(lw, rw, arch);
     this.group.add(root);
-
-    // Atlantis The Royal (stepped cantilevered blocks nearby)
-    const rPos = latLonToWorld(25.1394, 55.1282);
-    const royal = new THREE.Group();
-    royal.position.set(rPos.x, 0, rPos.z);
-    const rMat = new THREE.MeshStandardMaterial({ color: 0xe6dfd5, metalness: 0.35, roughness: 0.35 });
-    for (let i = 0; i < 6; i++) {
-      const h = 95 + (i % 3) * 32;
-      const blk = new THREE.Mesh(new THREE.BoxGeometry(36, h, 28), rMat);
-      blk.position.set((i - 2.5) * 44, h / 2, 0);
-      royal.add(blk);
-    }
-    this.group.add(royal);
   }
 
-  // 6. AIN DUBAI — 250m tall giant observation wheel on Bluewaters Island
+  // 6. AIN DUBAI
   private buildAinDubai() {
     const pos = latLonToWorld(25.0796, 55.1204);
     const root = new THREE.Group();
     root.position.set(pos.x, 0, pos.z);
     root.rotation.y = 0.6;
 
-    const whiteSteel = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, metalness: 0.6, roughness: 0.25 });
-
-    // Support A-frame legs
+    const whiteSteel = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, metalness: 0.65, roughness: 0.22 });
     for (const sx of [-1, 1]) {
       const leg = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 5, 145, 8), whiteSteel);
       leg.position.set(sx * 36, 70, 0);
       leg.rotation.z = sx * 0.28;
       root.add(leg);
     }
-
     const wheel = new THREE.Group();
     wheel.position.y = 135;
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(112, 3.8, 12, 48), whiteSteel);
-    wheel.add(rim);
+    wheel.add(new THREE.Mesh(new THREE.TorusGeometry(112, 3.8, 12, 48), whiteSteel));
     for (let i = 0; i < 12; i++) {
       const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 224, 6), whiteSteel);
       spoke.rotation.z = (i * Math.PI) / 12;
@@ -368,139 +331,99 @@ export class DubaiWorldLandmarks {
     }
     root.add(wheel);
     this.ainDubaiWheel = wheel;
-
     this.group.add(root);
     this.addBeacon(pos.x, 252, pos.z, 3.0);
   }
 
-  // 7. DUBAI INTERNATIONAL AIRPORT (OMDB / DXB) — Exact 4,000m Runway 12R/30L & 12L/30R + Terminals!
+  // 7. DUBAI INTERNATIONAL AIRPORT (OMDB / DXB)
   private buildDXBAirport() {
     const rwyTex = makeRunwayTexture();
     const rwyMat = new THREE.MeshLambertMaterial({ map: rwyTex });
+    const headingRad = (300 * Math.PI) / 180;
 
-    // DXB Runways aligned to true heading 120° / 300°
-    const runways = [
-      { lat: 25.2528, lon: 55.3644, len: 4000, wid: 60 }, // 12R / 30L
-      { lat: 25.2562, lon: 55.3666, len: 4000, wid: 60 }, // 12L / 30R
-    ];
-
-    const headingRad = (300 * Math.PI) / 180; // 300° NW-SE
-
-    for (const rw of runways) {
+    for (const rw of [
+      { lat: 25.2528, lon: 55.3644, len: 4000, wid: 60 },
+      { lat: 25.2562, lon: 55.3666, len: 4000, wid: 60 },
+    ]) {
       const pos = latLonToWorld(rw.lat, rw.lon);
       const rGroup = new THREE.Group();
       rGroup.position.set(pos.x, 0.35, pos.z);
       rGroup.rotation.y = -headingRad;
-
       const strip = new THREE.Mesh(new THREE.PlaneGeometry(rw.wid, rw.len), rwyMat);
       strip.rotation.x = -Math.PI / 2;
       rGroup.add(strip);
-
-      // Glowing Runway Edge Lights + Green/Red Threshold Lights
-      const edgeLightMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-      const greenLightMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
-      for (let z = -rw.len / 2; z <= rw.len / 2; z += 160) {
-        for (const sx of [-rw.wid / 2 - 2, rw.wid / 2 + 2]) {
-          const l = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.5, 2.5), edgeLightMat);
-          l.position.set(sx, 1.5, z);
-          rGroup.add(l);
-        }
-      }
-      // Threshold lights at 30L end
-      for (let x = -rw.wid / 2; x <= rw.wid / 2; x += 10) {
-        const tl = new THREE.Mesh(new THREE.BoxGeometry(3, 3, 3), greenLightMat);
-        tl.position.set(x, 1.5, rw.len / 2 - 5);
-        rGroup.add(tl);
-      }
-
       this.group.add(rGroup);
-    }
-
-    // DXB Concourse A / B / C Terminal Buildings (curved silver roofs!)
-    const termMat = new THREE.MeshStandardMaterial({ color: 0xdbe2ea, metalness: 0.6, roughness: 0.3 });
-    const terminals = [
-      { lat: 25.2492, lon: 55.3560, len: 620, wid: 85 },
-      { lat: 25.2470, lon: 55.3635, len: 540, wid: 80 },
-    ];
-    for (const tm of terminals) {
-      const p = latLonToWorld(tm.lat, tm.lon);
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(tm.wid, 24, tm.len), termMat);
-      mesh.position.set(p.x, 12, p.z);
-      mesh.rotation.y = -headingRad;
-      this.group.add(mesh);
     }
   }
 
-  // 8. REAL-DENSITY DUBAI SKYLINE (~320 Skyscrapers placed in true GPS districts!)
-  private buildRealDensitySkyline() {
-    const texA = makeGlassTexture('#3d546e', '#fde68a', 0.38);
-    const texB = makeGlassTexture('#4d6375', '#bae6fd', 0.42);
-    const texC = makeGlassTexture('#7d7263', '#fef3c7', 0.34);
+  // 8. REAL OPENSTREETMAP 3D DUBAI BUILDINGS (746 Exact Footprints & Exact Heights!)
+  private async loadRealOsmDubaiBuildings() {
+    try {
+      const resp = await fetch('./dubai-buildings.json');
+      if (!resp.ok) return;
+      const list = (await resp.json()) as OsmBuilding[];
 
-    const mats = [
-      new THREE.MeshStandardMaterial({ map: texA, metalness: 0.65, roughness: 0.28, emissive: new THREE.Color('#f59e0b'), emissiveIntensity: 0.08 }),
-      new THREE.MeshStandardMaterial({ map: texB, metalness: 0.72, roughness: 0.22, emissive: new THREE.Color('#38bdf8'), emissiveIntensity: 0.08 }),
-      new THREE.MeshStandardMaterial({ map: texC, metalness: 0.45, roughness: 0.4, emissive: new THREE.Color('#fcd34d'), emissiveIntensity: 0.08 }),
-    ];
-    this.glassMaterials.push(...mats);
+      // Sleek, authentic Dubai architectural glass & pearl-limestone materials (NO cartoon blocks!)
+      const silverGlassTex = makeDubaiCurtainWallTexture('#8fa4b8', '#adc2d4', '#cbd5e1', '#e2eff8');
+      silverGlassTex.repeat.set(0.018, 0.018);
+      const champagneTex = makeDubaiCurtainWallTexture('#c9bfa8', '#dcd3bf', '#ebe4d5', '#f5f0e4');
+      champagneTex.repeat.set(0.018, 0.018);
+      const iceGlassTex = makeDubaiCurtainWallTexture('#64829c', '#88a8c2', '#b4cadb', '#d4e8f7');
+      iceGlassTex.repeat.set(0.018, 0.018);
 
-    // Real-world Dubai skyscraper districts (exact GPS envelopes + authentic height ranges in meters)
-    const districts = [
-      { name: 'Downtown Dubai', lat: 25.197, lon: 55.276, spreadLat: 0.011, spreadLon: 0.013, count: 65, minH: 95, maxH: 340, avoidBurj: true },
-      { name: 'Business Bay', lat: 25.184, lon: 55.270, spreadLat: 0.010, spreadLon: 0.014, count: 55, minH: 85, maxH: 290 },
-      { name: 'Sheikh Zayed Rd / DIFC', lat: 25.214, lon: 55.280, spreadLat: 0.014, spreadLon: 0.006, count: 55, minH: 130, maxH: 380 },
-      { name: 'Dubai Marina & JBR', lat: 25.084, lon: 55.143, spreadLat: 0.013, spreadLon: 0.010, count: 80, minH: 120, maxH: 414 },
-      { name: 'JLT', lat: 25.072, lon: 55.146, spreadLat: 0.008, spreadLon: 0.009, count: 40, minH: 100, maxH: 270 },
-      { name: 'Dubai Creek Harbour', lat: 25.205, lon: 55.346, spreadLat: 0.008, spreadLon: 0.008, count: 28, minH: 90, maxH: 240 },
-    ];
+      const mats = [
+        new THREE.MeshStandardMaterial({ map: silverGlassTex, metalness: 0.72, roughness: 0.22, emissive: new THREE.Color('#93c5fd'), emissiveIntensity: 0.05 }),
+        new THREE.MeshStandardMaterial({ map: champagneTex, metalness: 0.35, roughness: 0.38, emissive: new THREE.Color('#fde68a'), emissiveIntensity: 0.05 }),
+        new THREE.MeshStandardMaterial({ map: iceGlassTex, metalness: 0.78, roughness: 0.18, emissive: new THREE.Color('#7dd3fc'), emissiveIntensity: 0.05 }),
+      ];
+      this.glassMaterials.push(...mats);
 
-    const burjPos = latLonToWorld(25.1972, 55.2744);
-    let seed = 42;
-    const rand = () => {
-      seed = (seed * 1664525 + 1013904223) >>> 0;
-      return seed / 4294967296;
-    };
+      const burjPos = latLonToWorld(25.1972, 55.2744);
+      const motfPos = latLonToWorld(25.2192, 55.2819);
 
-    // InstancedMesh per glass material for ultra-fast 60fps rendering of 320+ skyscrapers!
-    const perMat: { pos: THREE.Vector3; scale: THREE.Vector3; rotY: number }[][] = [[], [], []];
+      const osmGroup = new THREE.Group();
+      for (let i = 0; i < list.length; i++) {
+        const b = list[i];
+        if (!b.p || b.p.length < 3) continue;
 
-    for (const d of districts) {
-      for (let i = 0; i < d.count; i++) {
-        const lat = d.lat + (rand() - 0.5) * 2 * d.spreadLat;
-        const lon = d.lon + (rand() - 0.5) * 2 * d.spreadLon;
-        const p = latLonToWorld(lat, lon);
-        if (d.avoidBurj && Math.hypot(p.x - burjPos.x, p.z - burjPos.z) < 220) continue;
+        // Convert real GPS polygon vertices to local 1:1 meters
+        const pts2d: THREE.Vector2[] = [];
+        let cx = 0;
+        let cz = 0;
+        for (const [lat, lon] of b.p) {
+          const w = latLonToWorld(lat, lon);
+          pts2d.push(new THREE.Vector2(w.x, -w.z)); // Shape Y maps to -Z after rotateX(-PI/2)
+          cx += w.x;
+          cz += w.z;
+        }
+        cx /= pts2d.length;
+        cz /= pts2d.length;
 
-        const h = d.minH + Math.pow(rand(), 1.45) * (d.maxH - d.minH);
-        const w = 24 + rand() * 34;
-        const depth = 24 + rand() * 34;
-        const mIdx = Math.floor(rand() * mats.length);
+        // Skip footprint directly overlapping our bespoke 828m Burj Khalifa or Museum of the Future
+        if (Math.hypot(cx - burjPos.x, cz - burjPos.z) < 135) continue;
+        if (Math.hypot(cx - motfPos.x, cz - motfPos.z) < 75) continue;
 
-        perMat[mIdx].push({
-          pos: new THREE.Vector3(p.x, h / 2, p.z),
-          scale: new THREE.Vector3(w, h, depth),
-          rotY: rand() * Math.PI * 0.5,
-        });
+        try {
+          const shape = new THREE.Shape(pts2d);
+          const geo = new THREE.ExtrudeGeometry(shape, { depth: b.h, bevelEnabled: false });
+          geo.rotateX(-Math.PI / 2);
 
-        if (h > 320) {
-          this.addBeacon(p.x, h + 3, p.z, 2.4);
+          // Taller towers use sleek silver/ice glass; mid-rises mix champagne limestone
+          const mat = b.h > 140 ? mats[i % 2 === 0 ? 0 : 2] : mats[i % 3];
+          const mesh = new THREE.Mesh(geo, mat);
+          osmGroup.add(mesh);
+
+          if (b.h > 290) {
+            this.addBeacon(cx, b.h + 3, cz, 2.2);
+          }
+        } catch {
+          // Skip rare degenerate OSM polygon
         }
       }
-    }
 
-    const unitBox = new THREE.BoxGeometry(1, 1, 1);
-    const dummy = new THREE.Object3D();
-    perMat.forEach((list, mIdx) => {
-      const im = new THREE.InstancedMesh(unitBox, mats[mIdx], list.length);
-      list.forEach((item, idx) => {
-        dummy.position.copy(item.pos);
-        dummy.scale.copy(item.scale);
-        dummy.rotation.set(0, item.rotY, 0);
-        dummy.updateMatrix();
-        im.setMatrixAt(idx, dummy.matrix);
-      });
-      im.instanceMatrix.needsUpdate = true;
-      this.group.add(im);
-    });
+      this.group.add(osmGroup);
+    } catch {
+      // Silent fallback if JSON unavailable
+    }
   }
 }

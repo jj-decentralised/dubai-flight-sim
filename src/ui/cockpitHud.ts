@@ -10,7 +10,7 @@ export class CockpitHUD {
   private mfdCtx: CanvasRenderingContext2D;
   private hudCtx: CanvasRenderingContext2D;
 
-  public selectedAircraft: AircraftId = 'a380';
+  public selectedAircraft: AircraftId = 'f22';
   public selectedSpawnId = 'burj_khalifa';
   public selectedTime: TimeOfDay = 'day';
 
