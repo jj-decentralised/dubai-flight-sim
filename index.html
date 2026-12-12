@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>DUBAI FLIGHT SIMULATOR — Real-World 1:1 Satellite Flight over Dubai</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <!-- 3D WebGL Canvas -->
+      <canvas id="sim-canvas"></canvas>
+
+      <!-- MSFS-Style Glass Cockpit HUD Overlay -->
+      <div id="hud" class="hidden">
+        <!-- Top Heading Ribbon & Flight Info -->
+        <div id="top-strip">
+          <div class="hud-chip">
+            <span class="chip-label">AIRCRAFT</span>
+            <span id="hud-aircraft" class="chip-val">AIRBUS A380-800</span>
+          </div>
+          <div id="compass-wrap">
+            <canvas id="compass-canvas" width="380" height="44"></canvas>
+          </div>
+          <div class="hud-chip-group">
+            <div class="hud-chip">
+              <span class="chip-label">GPS</span>
+              <span id="hud-gps" class="chip-val mono">25.2528°N 55.3644°E</span>
+            </div>
+            <button id="btn-cam" class="hud-btn" title="Cycle Camera (C)">📷 CHASE</button>
+            <button id="btn-time" class="hud-btn" title="Cycle Time of Day (T)">☀️ DAY</button>
+            <button id="btn-sound" class="hud-btn" title="Toggle Engine Audio">🔊</button>
+            <button id="btn-menu" class="hud-btn" title="Flight Menu (Esc)">☰ MENU</button>
+          </div>
+        </div>
+
+        <!-- Master Warning / Stall / GPWS Banner -->
+        <div id="warning-banner" class="hidden"></div>
+
+        <!-- Touchdown Rating Toast -->
+        <div id="touchdown-toast" class="hidden"></div>
+
+        <!-- Center Virtual HUD Reticle (Visible in Cockpit / Chase) -->
+        <div id="center-pfd-overlay">
+          <canvas id="pfd-hud-canvas" width="420" height="300"></canvas>
+        </div>
+
+        <!-- Bottom Left: Glass Cockpit Primary Flight Display (Garmin G1000 / Airbus PFD) -->
+        <div id="bottom-left-pfd" class="cockpit-bezel">
+          <canvas id="g1000-canvas" width="300" height="210"></canvas>
+        </div>
+
+        <!-- Bottom Center: Engine & Systems Pedestal -->
+        <div id="bottom-center-systems" class="cockpit-bezel">
+          <div class="sys-row">
+            <div class="sys-metric">
+              <span class="sys-lbl">THR / N1</span>
+              <div class="thr-bar-bg"><div id="thr-bar-fill" class="thr-bar-fill"></div></div>
+              <span id="sys-thr-val" class="sys-val mono">0%</span>
+            </div>
+            <div class="sys-metric">
+              <span class="sys-lbl">FLAPS</span>
+              <span id="sys-flaps" class="sys-pill">UP 0°</span>
+            </div>
+            <div class="sys-metric">
+              <span class="sys-lbl">GEAR</span>
+              <span id="sys-gear" class="sys-pill green">DOWN</span>
+            </div>
+            <div class="sys-metric">
+              <span class="sys-lbl">BRAKES</span>
+              <span id="sys-brake" class="sys-pill">OFF</span>
+            </div>
+            <div class="sys-metric">
+              <span class="sys-lbl">G-LOAD</span>
+              <span id="sys-gload" class="sys-val mono">1.0G</span>
+            </div>
+            <div class="sys-metric">
+              <span class="sys-lbl">AOA</span>
+              <span id="sys-aoa" class="sys-val mono">0.0°</span>
+            </div>
+          </div>
+          <div class="quick-teleport-row">
+            <span class="tp-lbl">FLY TO:</span>
+            <button class="tp-btn" data-spawn="dxb_rwy">🛫 DXB Rwy 30L</button>
+            <button class="tp-btn" data-spawn="burj_khalifa">🏙️ Burj Khalifa</button>
+            <button class="tp-btn" data-spawn="palm_jumeirah">🌴 Palm Jumeirah</button>
+            <button class="tp-btn" data-spawn="burj_al_arab">⛵ Burj Al Arab</button>
+            <button class="tp-btn" data-spawn="dubai_frame">🖼️ Dubai Frame</button>
+            <button class="tp-btn" data-spawn="dxb_approach">🛬 DXB Final</button>
+          </div>
+          <div class="controls-mini">
+            <b>W/S</b> Pitch · <b>A/D</b> Roll · <b>Q/E</b> Rudder · <b>Shift/Ctrl</b> Throttle · <b>F</b> Flaps · <b>G</b> Gear · <b>B</b> Brakes · <b>L</b> Auto-Level · <b>C</b> Camera · <b>T</b> Sunset/Night
+          </div>
+        </div>
+
+        <!-- Bottom Right: Navigation Moving Map / Radar (MFD) -->
+        <div id="bottom-right-mfd" class="cockpit-bezel">
+          <canvas id="mfd-canvas" width="230" height="210"></canvas>
+        </div>
+      </div>
+
+      <!-- Pre-Flight World Map / Aircraft Selection Screen -->
+      <div id="preflight-screen">
+        <div class="pf-card">
+          <div class="pf-header">
+            <div class="pf-badge">REAL-WORLD 1:1 SATELLITE FLIGHT SIMULATOR</div>
+            <h1>DUBAI FLIGHT SIMULATOR</h1>
+            <p class="pf-sub">
+              True 1:1 scale live satellite imagery of Dubai (60 × 45 km) · Exact GPS-placed 3D landmarks (828m Burj Khalifa, Palm Jumeirah, Burj Al Arab, DXB 4,000m Runways) · 6-DOF Aerodynamic Flight Physics
+            </p>
+          </div>
+
+          <div class="pf-section-title">1. SELECT AIRCRAFT</div>
+          <div id="aircraft-grid" class="pf-grid-3"></div>
+
+          <div class="pf-section-title">2. SELECT DEPARTURE / FLIGHT LOCATION IN DUBAI</div>
+          <div id="spawn-grid" class="pf-grid-3"></div>
+
+          <div class="pf-footer">
+            <div class="pf-time-picker">
+              <span>WEATHER & TIME:</span>
+              <button class="pf-time-btn active" data-time="day">☀️ Golden Day</button>
+              <button class="pf-time-btn" data-time="sunset">🌅 Arabian Sunset</button>
+              <button class="pf-time-btn" data-time="night">🌙 Dubai Night</button>
+            </div>
+            <button id="btn-fly-now" class="fly-btn">FLY OVER DUBAI ✈</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
